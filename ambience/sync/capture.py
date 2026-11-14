@@ -30,6 +30,13 @@ PORTAL_PATH = "/org/freedesktop/portal/desktop"
 SCREENCAST = "org.freedesktop.portal.ScreenCast"
 REQUEST = "org.freedesktop.portal.Request"
 TOKEN_FILE = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "ambience" / "screencast-token"
+KIND_FILE = TOKEN_FILE.with_name("screencast-kind")   # "screen" or "window": what the token restores
+
+
+def forget_source() -> None:
+    """Forget the remembered screen/window, so the next start shows the picker again."""
+    TOKEN_FILE.unlink(missing_ok=True)
+    KIND_FILE.unlink(missing_ok=True)
 WIDTH, HEIGHT = 256, 144
 
 
@@ -134,7 +141,7 @@ class ScreenCapture:
                 return fail("the screen-sharing request was refused")
             self._session = res["session_handle"]
             opts = {"handle_token": GLib.Variant("s", self._new_token()),
-                    "types": GLib.Variant("u", 1),           # monitors
+                    "types": GLib.Variant("u", 1 | 2),       # a screen or one window
                     "multiple": GLib.Variant("b", False),
                     "cursor_mode": GLib.Variant("u", 1),     # hidden: the pointer isn't scenery
                     "persist_mode": GLib.Variant("u", 2)}    # remember until revoked
@@ -160,7 +167,10 @@ class ScreenCapture:
             streams = res.get("streams") or []
             if not streams:
                 return fail("the portal returned no screen stream")
-            node = streams[0][0]
+            node, props = streams[0]
+            kind = {1: "screen", 2: "window"}.get(int(props.get("source_type", 0)), "")
+            if kind and res.get("restore_token"):
+                KIND_FILE.write_text(kind)
             try:
                 ret, fds = self._bus.call_with_unix_fd_list_sync(
                     PORTAL, PORTAL_PATH, SCREENCAST, "OpenPipeWireRemote",

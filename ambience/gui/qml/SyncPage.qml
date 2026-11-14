@@ -191,6 +191,63 @@ Flickable {
                             }
                         }
                     }
+                    ColumnLayout {   // music: what to listen to
+                        visible: page.sync.mode === "music"
+                        spacing: 8
+                        Label { text: "Listen to"; color: Theme.muted }
+                        ComboBox {
+                            id: srcBox
+                            Layout.fillWidth: true; implicitHeight: 48
+                            enabled: !page.active
+                            model: page.sync.audioSources
+                            textRole: "name"; valueRole: "id"
+                            currentIndex: Math.max(0, indexOfValue(page.sync.audioSource.id || ""))
+                            onActivated: page.sync.chooseAudio(currentValue)
+                            popup.onAboutToShow: page.sync.refreshAudioSources()   // apps come and go
+                            readonly property var kinds: ({ "default": "", "app": "app", "output": "output", "input": "input" })
+                            contentItem: RowLayout {
+                                spacing: 8
+                                Label { Layout.leftMargin: 14; text: page.sync.audioSource.name || ""; color: Theme.text; font.weight: Font.Bold; elide: Text.ElideRight; Layout.fillWidth: true }
+                                Label { text: page.sync.audioSource.quiet ? "not playing" : (srcBox.kinds[page.sync.audioSource.kind] || ""); color: Theme.muted; font.pixelSize: 12; Layout.rightMargin: 4 }
+                            }
+                            background: Rectangle { radius: 12; color: Theme.well; border.color: Theme.lineStrong }
+                            popup.background: Rectangle { radius: 12; color: Theme.raised; border.color: Theme.lineStrong }
+                            popup.height: Math.min(420, popup.contentItem.implicitHeight + 12)
+                            delegate: ItemDelegate {
+                                required property var modelData
+                                width: srcBox.width
+                                contentItem: RowLayout {
+                                    spacing: 8
+                                    Label { text: modelData.name; color: Theme.text; Layout.fillWidth: true; elide: Text.ElideRight }
+                                    Label { text: modelData.quiet ? "not playing" : (srcBox.kinds[modelData.kind] || ""); color: Theme.muted; font.pixelSize: 12 }
+                                }
+                                background: Rectangle { color: parent.highlighted ? Theme.lineStrong : "transparent"; radius: 8 }
+                            }
+                        }
+                    }
+                    RowLayout {   // screen: which screen or window
+                        visible: page.sync.mode === "screen"
+                        Layout.fillWidth: true
+                        spacing: 10
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Label { text: "Following"; color: Theme.muted }
+                            Label {
+                                text: page.sync.screenSource === "window" ? "One window" : page.sync.screenSource === "screen" ? "A whole screen" : "You’ll choose when sync starts"
+                                color: Theme.text; font.weight: Font.Bold; elide: Text.ElideRight; Layout.fillWidth: true
+                            }
+                        }
+                        Button {
+                            id: pickSrc
+                            visible: page.sync.screenSource !== ""
+                            implicitHeight: 38
+                            text: "Choose again"
+                            onClicked: page.sync.chooseScreenSource()
+                            contentItem: Label { text: pickSrc.text; color: Theme.text; font.weight: Font.Bold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; leftPadding: 12; rightPadding: 12 }
+                            background: Rectangle { radius: 19; color: pickSrc.hovered ? Theme.raised : Theme.well; border.color: "#343843" }
+                        }
+                    }
                     ColumnLayout {   // music colours
                         visible: page.sync.mode === "music"
                         spacing: 8

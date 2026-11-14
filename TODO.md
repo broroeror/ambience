@@ -28,6 +28,10 @@
   precompiled `.qsb`); pulses with sync via a ~30/s colour-only message. Settings: on/off,
   always / only while syncing, strength, width. (Offscreen screenshots need
   `QT_QUICK_BACKEND=rhi QSG_RHI_BACKEND=opengl` — the default software renderer skips shaders.)
+- Choose what sync follows: music mode can listen to one app (followed by name across its
+  streams), another output, or an input; screen mode can follow one window (portal types
+  monitor|window, kind remembered next to the restore token) with "Choose again".
+- `tools/screenshot.py` renders any page offscreen on the GPU (read-only on the bridge).
 - Light-colour accents: sliders (a gradient of the lights, left → right) and the music level
   bars + beat dot take the lights' colours; faint lights drop out; amber when all are off.
 - Settings page: bridge details + pair again, scroll speed, colour fade length, start with the

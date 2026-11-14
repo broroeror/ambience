@@ -75,7 +75,7 @@ def run_worker(conn) -> None:
                 try:
                     if msg.get("mode") == "music":
                         from .audio import AudioCapture
-                        cap = AudioCapture()
+                        cap = AudioCapture(msg.get("audio", "default"))
                         cap.start()
                         producer = MusicProducer(cap, chans, msg.get("palette"))
                     else:

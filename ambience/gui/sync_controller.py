@@ -80,6 +80,9 @@ class SyncController(QObject):
         self._area_id = saved.get("area", "")
         self._mode = saved.get("mode", "screen")
         self._palette_id = saved.get("palette", "party")
+        self._audio_id = saved.get("audio", "default")
+        self._audio_sources: list[dict] = []
+        self._restart = False             # picking a new screen/window while syncing
         self._bands = {"bass": 0.0, "mids": 0.0, "highs": 0.0}
         self._beat_count = 0
         self._intensity = saved.get("intensity", "moderate")
@@ -92,7 +95,7 @@ class SyncController(QObject):
         SETTINGS.parent.mkdir(parents=True, exist_ok=True)
         SETTINGS.write_text(json.dumps({"area": self._area_id, "intensity": self._intensity,
                                         "brightness": self._brightness, "mode": self._mode,
-                                        "palette": self._palette_id}))
+                                        "palette": self._palette_id, "audio": self._audio_id}))
 
     # --- mode + music palette ---------------------------------------------------------
     @Property(str, notify=changed)
@@ -135,6 +138,63 @@ class SyncController(QObject):
     def choosePalette(self, pid: str):
         self._palette_id = pid
         self._save()
+        self.changed.emit()
+
+    # --- what music mode listens to ------------------------------------------------------
+    @Slot()
+    def refreshAudioSources(self):
+        """Re-list sources (apps come and go) — the dropdown calls this as it opens."""
+        self._list_audio()
+        self.changed.emit()
+
+    def _list_audio(self):
+        """The saved app stays listed while it's quiet, marked "not playing"."""
+        from ..sync.audio import list_sources
+        found = list_sources()
+        if not any(s["id"] == self._audio_id for s in found) and self._audio_id.startswith("app:"):
+            app = self._audio_id[4:]
+            found.insert(1, {"id": self._audio_id, "name": app[:1].upper() + app[1:], "kind": "app", "quiet": True})
+        self._audio_sources = found
+
+    @Property("QVariantList", notify=changed)
+    def audioSources(self):
+        if not self._audio_sources:
+            self._list_audio()          # first read: fill quietly (emitting here loops)
+        return self._audio_sources
+
+    @Property("QVariantMap", notify=changed)
+    def audioSource(self):
+        srcs = self.audioSources
+        return next((s for s in srcs if s["id"] == self._audio_id), srcs[0] if srcs else {})
+
+    @Slot(str)
+    def chooseAudio(self, source_id: str):
+        if self._state in ("running", "starting"):
+            return
+        self._audio_id = source_id
+        self._save()
+        self.changed.emit()
+
+    # --- what screen mode watches ------------------------------------------------------------
+    @Property(str, notify=changed)
+    def screenSource(self):
+        """"screen", "window", or "" when nothing is remembered (the picker will ask)."""
+        from ..sync.capture import KIND_FILE, TOKEN_FILE
+        if not TOKEN_FILE.exists():
+            return ""
+        try:
+            return KIND_FILE.read_text().strip() or "screen"
+        except OSError:
+            return "screen"           # remembered before windows were offered: it was a screen
+
+    @Slot()
+    def chooseScreenSource(self):
+        """Ask again which screen or window to follow (restarting sync if it's running)."""
+        from ..sync.capture import forget_source
+        forget_source()
+        if self._state in ("running", "starting") and self._mode == "screen":
+            self._restart = True
+            self.stop()
         self.changed.emit()
 
     @Property("QVariantMap", notify=previewChanged)
@@ -333,7 +393,7 @@ class SyncController(QObject):
         self._send({"cmd": "start", "mode": self._mode, "area": area, "host": pairing.host,
                     "cert": pairing.cert_sha256, "app_key": app_key, "client_key": client_key,
                     "intensity": self._intensity, "brightness": self._brightness,
-                    "palette": vivid(self.palette["glow"])})
+                    "palette": vivid(self.palette["glow"]), "audio": self._audio_id})
 
     @Slot()
     def stop(self):
@@ -394,6 +454,9 @@ class SyncController(QObject):
                     got_preview = True
                 self.glowChanged.emit()
                 self.changed.emit()
+                if self._restart and self._state in ("stopped", "error"):
+                    self._restart = False
+                    self.start()
             elif "glow" in msg:
                 self._colours = {int(k): v for k, v in msg["glow"].items()}
                 self.glowChanged.emit()
