@@ -40,10 +40,13 @@ def run_worker(conn) -> None:
             settings.stop.set()
         if thread:
             thread.join(5)
-        if cap:
-            cap.stop()
-        cap = engine = thread = settings = None
+        old, cap = cap, None
+        engine = thread = settings = None
+        # Lights are handed back once the engine thread ends: tell the window first, so a
+        # slow capture teardown can never leave it showing "syncing".
         conn.send({"state": state, "message": message})
+        if old:
+            old.stop()
 
     def engine_main(eng, st):
         try:

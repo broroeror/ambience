@@ -7,9 +7,11 @@ analyser reads from. Three kinds of source (the `source` string, saved in sync.j
 - "app:<name>"     one application (its `application.name`), e.g. "Spotify" or "vesktop".
                    PipeWire keeps each app's sound as its own stream; we listen to those
                    streams directly, so the app still plays normally. Apps open new streams
-                   per song/tab/call, so we follow the NAME: every matching stream is
-                   listened to and summed, and the set is re-checked every ~1.5 s. With
-                   none playing the analyser hears silence (the lights' quiet glow).
+                   per song/tab/call, so we follow the NAME: every matching stream that is
+                   PLAYING is listened to and summed, and the set is re-checked every ~1.5 s.
+                   Paused ("corked") streams are skipped: pipewiresrc waits forever for one
+                   to start, which once froze the whole sync process (a paused Zen tab).
+                   With none playing the analyser hears silence (the lights' quiet glow).
 
 No permission dialog in any case.
 """
@@ -33,6 +35,13 @@ KEEP = 8192          # ~170 ms of history: enough for a 4096-point FFT with over
 
 class AudioCaptureError(RuntimeError):
     pass
+
+
+def _set_state_later(pipe, state) -> None:
+    """Change a per-app pipeline's state without waiting for it. pipewiresrc can block a
+    state change indefinitely (a stream that pauses mid-change); that must cost at most a
+    stuck background thread, never a frozen sync process."""
+    threading.Thread(target=pipe.set_state, args=(state,), name="ambience-gst-state", daemon=True).start()
 
 
 def list_sources() -> list[dict]:
@@ -113,7 +122,7 @@ class AudioCapture:
         with self._lock:
             streams, self._streams = list(self._streams.values()), {}
         for pipe, _ring, _seen in streams:
-            pipe.set_state(Gst.State.NULL)
+            _set_state_later(pipe, Gst.State.NULL)
         if self._pipeline is not None:
             self._pipeline.set_state(Gst.State.NULL)
             self._pipeline = None
@@ -140,14 +149,15 @@ class AudioCapture:
                 out = subprocess.run(["pactl", "-f", "json", "list", "sink-inputs"], capture_output=True,
                                      text=True, timeout=3).stdout
                 serials = {int(si["index"]) for si in json.loads(out or "[]")
-                           if (si.get("properties") or {}).get("application.name") == self.app}
+                           if (si.get("properties") or {}).get("application.name") == self.app
+                           and not si.get("corked")}
             except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
                 serials = set(self._streams)
             with self._lock:
                 gone = [self._streams.pop(sr) for sr in list(self._streams) if sr not in serials]
                 new = serials - set(self._streams)
             for pipe, _ring, _seen in gone:
-                pipe.set_state(Gst.State.NULL)
+                _set_state_later(pipe, Gst.State.NULL)
             for serial in new:
                 self._open_stream(serial)
             self._stopping.wait(1.5)
@@ -185,4 +195,4 @@ class AudioCapture:
             if self._stopping.is_set():
                 return
             self._streams[serial] = [pipe, ring, seen]
-        pipe.set_state(Gst.State.PLAYING)
+        _set_state_later(pipe, Gst.State.PLAYING)
