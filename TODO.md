@@ -18,6 +18,9 @@
       brightness on Intense; consider a minimum-loudness gate (seen in testing).
 
 ## Ideas
+- [ ] Screen capture without the GPU→CPU copy: accept DMA-BUF frames and shrink them on the
+      GPU (KWin would then skip its readback entirely). Bigger job; only if gaming still suffers.
+- [ ] A "screen sync frame rate" choice (e.g. 15 / 30 / 60) if 30 isn't right for everyone.
 - [ ] Create a screen-shaped entertainment area from within Ambience (the API allows it),
       instead of sending people to the phone app.
 - [ ] "Save current lights as a scene."
@@ -31,6 +34,10 @@
 - Choose what sync follows: music mode can listen to one app (followed by name across its
   streams), another output, or an input; screen mode can follow one window (portal types
   monitor|window, kind remembered next to the restore token) with "Choose again".
+- Screen capture made cheap enough for gaming (4K/240 Hz, measured): exact `max-framerate=30/1`
+  so KWin skips frames itself (a range fixated to 1 fps — screen sync had been running on ~1
+  frame/s), no `always-copy`, two-step shrink, sync worker at nice 10. KWin +38%→+11% CPU,
+  GPU +24%→~+6%, ours 53%→6%.
 - `tools/screenshot.py` renders any page offscreen on the GPU (read-only on the bridge).
 - Light-colour accents: sliders (a gradient of the lights, left → right) and the music level
   bars + beat dot take the lights' colours; faint lights drop out; amber when all are off.

@@ -14,12 +14,18 @@ Protocol over a multiprocessing Pipe (dicts):
 """
 from __future__ import annotations
 
+import os
 import threading
 import time
 
 
 
 def run_worker(conn) -> None:
+    # Sync shares the computer with games: lower our CPU priority so they always win.
+    try:
+        os.nice(10)
+    except OSError:
+        pass
     from ..bridge.client import Bridge
     from .engine import MusicProducer, ScreenProducer, SyncEngine, SyncSettings, area_channels
 

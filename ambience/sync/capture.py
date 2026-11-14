@@ -49,7 +49,7 @@ def _token() -> str:
 
 
 class ScreenCapture:
-    def __init__(self, fps: int = 60):
+    def __init__(self, fps: int = 30):
         self.fps = fps
         self._frame: np.ndarray | None = None
         self._frame_count = 0
@@ -194,10 +194,18 @@ class ScreenCapture:
 
     # --- GStreamer -----------------------------------------------------------------
     def _start_pipeline(self, fd: int, node: int) -> str:
-        desc = (f"pipewiresrc fd={fd} path={node} do-timestamp=true keepalive-time=500 always-copy=true "
-                f"! videorate drop-only=true ! video/x-raw,framerate=[1/1,{self.fps}/1] "
-                f"! videoscale method=bilinear n-threads=2 ! video/x-raw,width={WIDTH},height={HEIGHT} "
-                "! videoconvert n-threads=2 ! video/x-raw,format=RGB "
+        # Cost matters here — this runs next to games. Measured on a 4K/240 Hz screen:
+        # - KWin copies every frame off the GPU for us, at the screen's refresh rate unless
+        #   asked otherwise. An EXACT max-framerate makes KWin itself skip frames (a range
+        #   gets fixated to its lowest value, 1 fps!): KWin +38% CPU / GPU +24% → +10% / +3%.
+        # - No always-copy: we only keep the 256×144 result (was 53% of a core → ~4%).
+        # - KWin only offers native size, so shrink cheaply: nearest-neighbour to 2× the
+        #   target, then a smooth bilinear step for the final size.
+        desc = (f"pipewiresrc fd={fd} path={node} do-timestamp=true keepalive-time=500 "
+                f"! video/x-raw,max-framerate={self.fps}/1 "
+                f"! videoscale method=nearest-neighbour ! video/x-raw,width={WIDTH * 2},height={HEIGHT * 2} "
+                f"! videoscale method=bilinear ! video/x-raw,width={WIDTH},height={HEIGHT} "
+                "! videoconvert ! video/x-raw,format=RGB "
                 "! appsink name=sink emit-signals=true max-buffers=1 drop=true sync=false")
         try:
             self._pipeline = Gst.parse_launch(desc)
