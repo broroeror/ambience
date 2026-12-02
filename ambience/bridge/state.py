@@ -8,6 +8,7 @@ list of changed resource ids; a Qt front end re-posts them to its own thread.
 from __future__ import annotations
 
 import json
+import socket
 import threading
 import time
 from typing import Callable
@@ -114,35 +115,70 @@ class HomeState:
 
     def stop(self) -> None:
         self._stop.set()
+        conn = self._conn
+        if conn is not None and conn.sock is not None:
+            try:
+                conn.sock.shutdown(socket.SHUT_RDWR)   # wakes the blocked read at once
+            except OSError:
+                pass
+
+    _conn = None
 
     def _run(self) -> None:
-        backoff = 1.0
+        """Keep the event stream open. A dropped stream is retried AT ONCE and only shows
+        as "reconnecting" when that retry fails too; waits between failed attempts grow
+        to 30 s and reset as soon as a stream opens."""
+        backoff, retry_now = 1.0, False
         while not self._stop.is_set():
+            opened = False
             try:
-                self._stream()
-                backoff = 1.0
+                opened = self._stream()
             except (OSError, BridgeError, ValueError):
-                pass
-            self.connected = False
-            self._notify(set())
-            if self._stop.wait(backoff):
+                opened = self._opened
+            if self._stop.is_set():
                 return
-            backoff = min(backoff * 2, 30.0)
+            if opened:
+                backoff, retry_now = 1.0, True     # it was working: just reopen, quietly
+            else:
+                if self.connected:
+                    self.connected = False
+                    self._notify(set())
+                retry_now = False
+            if not retry_now and self._stop.wait(backoff):
+                return
+            if not retry_now:
+                backoff = min(backoff * 2, 30.0)
             try:
-                self.load()  # we may have missed events while disconnected
+                self.load()  # we may have missed events in between
             except (OSError, BridgeError):
                 pass
 
-    def _stream(self) -> None:
-        conn = self.bridge._connect(timeout=90)  # the bridge sends a keep-alive well inside this
+    _opened = False
+
+    def _stream(self) -> bool:
+        """Read events until the stream ends. The bridge sends NOTHING while nothing changes
+        (only ": hi" on connect — measured: minutes of silence, and entertainment streaming
+        produces no events either), so silence must not count as a dead connection. Reads
+        wait indefinitely; TCP keepalive notices a bridge that is really gone (~35 s)."""
+        self._opened = False
+        conn = self.bridge._connect(timeout=10)
+        self._conn = conn
         try:
             conn.request("GET", "/eventstream/clip/v2",
                          headers={"hue-application-key": self.bridge.app_key, "Accept": "text/event-stream"})
             resp = conn.getresponse()
             if resp.status != 200:
                 raise BridgeError(f"event stream HTTP {resp.status}")
-            self.connected = True
-            self._notify(set())
+            sock = conn.sock
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+            for opt, val in (("TCP_KEEPIDLE", 20), ("TCP_KEEPINTVL", 5), ("TCP_KEEPCNT", 3)):
+                if hasattr(socket, opt):
+                    sock.setsockopt(socket.IPPROTO_TCP, getattr(socket, opt), val)
+            sock.settimeout(None)
+            self._opened = True
+            if not self.connected:
+                self.connected = True
+                self._notify(set())
             data: list[str] = []
             while not self._stop.is_set():
                 line = resp.readline()
@@ -154,7 +190,9 @@ class HomeState:
                 elif line == "" and data:
                     self.apply(json.loads("".join(data)))
                     data = []
+            return True
         finally:
+            self._conn = None
             conn.close()
 
 
