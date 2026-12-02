@@ -7,7 +7,6 @@ HomePage 1.0 HomePage.qml
 RoomPage 1.0 RoomPage.qml
 SceneTile 1.0 SceneTile.qml
 SceneStrip 1.0 SceneStrip.qml
-ScenesPage 1.0 ScenesPage.qml
 ThemedMenu 1.0 ThemedMenu.qml
 ThemedMenuItem 1.0 ThemedMenuItem.qml
 FastWheel 1.0 FastWheel.qml
@@ -15,4 +14,5 @@ SideScroll 1.0 SideScroll.qml
 SyncPage 1.0 SyncPage.qml
 PairingPage 1.0 PairingPage.qml
 SettingsPage 1.0 SettingsPage.qml
+ScenePanel 1.0 ScenePanel.qml
 EdgeGlow 1.0 EdgeGlow.qml

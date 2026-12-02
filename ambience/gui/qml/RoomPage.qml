@@ -7,6 +7,10 @@ Item {
     signal back()
     readonly property var room: backend.room
     readonly property var light: backend.light
+    // The side panel shows the light or the scene you picked last (tabs switch back).
+    property string panel: "light"
+    readonly property string roomId: backend.roomId
+    onRoomIdChanged: panel = "light"
 
     RowLayout {
         anchors.fill: parent
@@ -69,12 +73,24 @@ Item {
                     }
                 }
 
-                Label { text: "SCENES"; color: Theme.muted; font.pixelSize: 13; font.weight: Font.Bold; font.letterSpacing: 1 }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Label { text: "SCENES"; color: Theme.muted; font.pixelSize: 13; font.weight: Font.Bold; font.letterSpacing: 1; Layout.fillWidth: true }
+                    Label { text: "Click to play · right-click for more"; color: Theme.muted; font.pixelSize: 12 }
+                }
                 SceneStrip {
+                    id: roomScenes
                     Layout.fillWidth: true
                     Layout.preferredHeight: implicitHeight
+                    visible: count > 0
                     model: backend.scenesModel
                     pageWheel: pageWheel
+                    onSceneClicked: (sid) => { backend.selectScene(sid); page.panel = "scene" }
+                }
+                Label {
+                    visible: roomScenes.count === 0 && !!page.room.id
+                    text: "No scenes in this room yet — add one from the gallery below."
+                    color: Theme.muted
                 }
 
                 Label { text: "LIGHTS"; color: Theme.muted; font.pixelSize: 13; font.weight: Font.Bold; font.letterSpacing: 1 }
@@ -98,7 +114,7 @@ Item {
                             border.width: 2
                             border.color: tile.item.selected ? "white" : Qt.tint(Theme.line, Qt.rgba(tile.lit.r, tile.lit.g, tile.lit.b, 0.4))
                             HoverHandler { cursorShape: Qt.PointingHandCursor }
-                            TapHandler { onTapped: backend.selectLight(tile.item.id) }
+                            TapHandler { onTapped: { backend.selectLight(tile.item.id); page.panel = "light" } }
                             ColumnLayout {
                                 anchors.fill: parent; anchors.margins: 16
                                 spacing: 10
@@ -128,17 +144,86 @@ Item {
                         }
                     }
                 }
+
+                ColumnLayout {   // the gallery: one click adds a preset to THIS room
+                    Layout.fillWidth: true
+                    Layout.topMargin: 8
+                    spacing: 6
+                    Label { text: "ADD FROM THE AMBIENCE GALLERY"; color: Theme.muted; font.pixelSize: 13; font.weight: Font.Bold; font.letterSpacing: 1 }
+                    Label {
+                        text: "Original presets. Adding one creates a real scene in " + (page.room.name || "this room") + ", so your phone sees it too."
+                        color: Theme.muted; wrapMode: Text.Wrap; Layout.fillWidth: true
+                    }
+                }
+                GridView {
+                    id: gallery
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: cellHeight
+                    flow: GridView.FlowTopToBottom
+                    cellWidth: 212; cellHeight: 148
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    flickableDirection: Flickable.HorizontalFlick
+                    ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+                    SideScroll { flick: gallery; pageWheel: pageWheel }
+                    model: backend.galleryModel
+                    delegate: Rectangle {
+                        id: preset
+                        required property var item
+                        width: 200; height: 136
+                        radius: 16
+                        color: Theme.surface
+                        border.color: pHover.hovered ? Theme.lineStrong : Theme.line
+                        HoverHandler { id: pHover; cursorShape: Qt.PointingHandCursor }
+                        TapHandler { onTapped: backend.addPreset(preset.item.id, page.room.id) }
+                        Glow { x: 1; y: 1; width: parent.width - 2; height: 78; topRadius: 15; colors: preset.item.glow }
+                        Rectangle {   // what a click does, on hover
+                            visible: pHover.hovered
+                            anchors { right: parent.right; top: parent.top; margins: 10 }
+                            width: addLabel.implicitWidth + 20; height: 26; radius: 13
+                            color: "#cc0d0e12"
+                            Label { id: addLabel; anchors.centerIn: parent; text: "+ Add"; color: Theme.text; font.weight: Font.Bold; font.pixelSize: 12 }
+                        }
+                        Column {
+                            x: 14; y: 88; width: parent.width - 28
+                            spacing: 2
+                            Label { text: preset.item.name; color: Theme.text; font.weight: Font.ExtraBold; font.pixelSize: 15; elide: Text.ElideRight; width: parent.width }
+                            Label { text: preset.item.mood; color: Theme.muted; font.pixelSize: 12; elide: Text.ElideRight; width: parent.width }
+                        }
+                    }
+                }
             }
         }
 
-        Rectangle {   // selected-light panel
+        Rectangle {   // side panel: the selected light, or the selected scene
             Layout.preferredWidth: Math.min(340, Math.max(290, page.width * 0.34)); Layout.fillHeight: true
             color: Theme.sidebar
             Rectangle { width: 1; height: parent.height; color: Theme.line }
+            RowLayout {   // Light | Scene
+                id: panelTabs
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 24; topMargin: 24 }
+                spacing: 4
+                Repeater {
+                    model: [["light", "Light"], ["scene", "Scene"]]
+                    delegate: Button {
+                        required property var modelData
+                        Layout.fillWidth: true; implicitHeight: 36
+                        readonly property bool on: page.panel === modelData[0]
+                        enabled: modelData[0] === "light" || !!backend.scene.id
+                        onClicked: page.panel = modelData[0]
+                        contentItem: Label { text: modelData[1]; color: parent.on ? Theme.text : Theme.mutedNav; opacity: parent.enabled ? 1 : 0.4; font.weight: parent.on ? Font.ExtraBold : Font.Bold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                        background: Rectangle { radius: 9; color: parent.on ? Theme.lineStrong : Theme.well }
+                    }
+                }
+            }
+            ScenePanel {
+                anchors { left: parent.left; right: parent.right; top: panelTabs.bottom; bottom: parent.bottom; margins: 24; topMargin: 22 }
+                visible: page.panel === "scene" && !!backend.scene.id
+            }
             ColumnLayout {
-                anchors.fill: parent; anchors.margins: 24; anchors.topMargin: 28
+                anchors { left: parent.left; right: parent.right; top: panelTabs.bottom; bottom: parent.bottom; margins: 24; topMargin: 22 }
                 spacing: 20
-                visible: !!page.light.id
+                visible: page.panel === "light" && !!page.light.id
                 ColumnLayout {
                     spacing: 6
                     Label { text: "SELECTED LIGHT"; color: Theme.muted; font.pixelSize: 12; font.weight: Font.Bold; font.letterSpacing: 1 }

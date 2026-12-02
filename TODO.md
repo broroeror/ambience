@@ -18,6 +18,9 @@
       brightness on Intense; consider a minimum-loudness gate (seen in testing).
 
 ## Ideas
+- [ ] "Copy a scene from another room" — would also bring Philips-gallery scenes the user
+      added on the phone (they live on the bridge) into other rooms. The phone app's
+      gallery CATALOGUE itself isn't reachable (app-side, Signify's copyright).
 - [ ] Screen capture without the GPU→CPU copy: accept DMA-BUF frames and shrink them on the
       GPU (KWin would then skip its readback entirely). Bigger job; only if gaming still suffers.
 - [ ] A "screen sync frame rate" choice (e.g. 15 / 30 / 60) if 30 isn't right for everyone.
@@ -27,6 +30,10 @@
 - [ ] More gallery presets; maybe let people make their own.
 
 ## Done
+- Scenes live on each room's page (2026-12): click plays + opens the scene panel (Static/
+  Dynamic, speed, brightness); Light | Scene tabs; the gallery adds straight to the room.
+  The separate Scenes page is gone (pages: 0 home, 1 room, 2 sync, 3 settings).
+- Event stream no longer "reconnects" on silence (the bridge sends no keep-alives).
 - Edge glow: the window's edge in the lights' colours (shader `gui/shaders/edgeglow.frag`,
   precompiled `.qsb`); pulses with sync via a ~30/s colour-only message. Settings: on/off,
   always / only while syncing, strength, width. (Offscreen screenshots need

@@ -22,7 +22,7 @@ GridView {
     SideScroll { flick: strip; pageWheel: strip.pageWheel }
 
     delegate: SceneTile {
-        onClicked: strip.selectOnClick ? backend.selectScene(item.id) : backend.recallScene(item.id)
+        onClicked: { strip.selectOnClick ? backend.selectScene(item.id) : backend.recallScene(item.id); strip.sceneClicked(item.id) }
         onMenuRequested: { menu.target = item; menu.popup() }
     }
 

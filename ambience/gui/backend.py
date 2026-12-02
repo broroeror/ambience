@@ -327,6 +327,7 @@ class Backend(QObject):
     @Slot(str)
     def openRoom(self, rid: str):
         self._room_id = rid
+        self._scene_id = ""          # the scene panel starts empty in a new room
         lights = self.state.lights_in(self.state.get(rid) or {}) if self.state else []
         self._light_id = lights[0]["id"] if lights else ""
         self._refresh()

@@ -13,7 +13,7 @@ ApplicationWindow {
     onClosing: (close) => { if (hideOnClose) { close.accepted = false; win.hide() } }
     color: Theme.ground
 
-    property int page: 0          // 0 home, 1 room, 2 scenes, 3 sync, 4 settings
+    property int page: 0          // 0 home, 1 room, 2 sync, 3 settings (a room's scenes live on its page)
 
     Binding { target: Theme; property: "fadeMs"; value: backend.settings.fadeMs }
     Binding { target: Theme; property: "wheelPixelsPerLine"; value: backend.settings.scrollSpeed }
@@ -40,8 +40,8 @@ ApplicationWindow {
                     Label { text: "Ambience"; color: Theme.text; font.pixelSize: 18; font.weight: Font.ExtraBold }
                 }
                 Repeater {
-                    model: [{ label: "Home", ready: true, page: 0 }, { label: "Scenes", ready: true, page: 2 },
-                            { label: "Sync", ready: true, page: 3 }, { label: "Settings", ready: true, page: 4 }]
+                    model: [{ label: "Home", ready: true, page: 0 }, { label: "Sync", ready: true, page: 2 },
+                            { label: "Settings", ready: true, page: 3 }]
                     delegate: Button {
                         id: nav
                         required property var modelData
@@ -84,7 +84,6 @@ ApplicationWindow {
                 onOpenRoom: (rid) => { backend.openRoom(rid); win.page = 1 }
             }
             RoomPage { onBack: win.page = 0 }
-            ScenesPage {}
             SyncPage {}
             SettingsPage {}
         }
